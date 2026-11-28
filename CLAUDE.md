@@ -32,9 +32,12 @@ All logic lives in `GuildSpamFilterPlugin`:
 - **Hook:** `onScriptCallbackEvent` handles RuneLite's `chatFilterCheck` event, fired by the game's chat script for
   every message, including all old messages when `client.refreshChat()` runs. Int stack: `[size-3]` = show flag
   (set to `0` to hide), `[size-2]` = message type, `[size-1]` = message id. Object stack `[size-1]` = message text.
-- **Pipeline:** `shouldFilterMessage` strips a leading `<img=N>` and anything up to the first `|`, checks the
-  always-included players first, then ORs the `filterX` methods; the first match hides the message. The Leagues
-  filter looks at the raw message for `<img=22>`.
+- **Pipeline:** `shouldFilterMessage` turns the message into the text the chat box shows: `fillInTemplateTags` fills
+  in the game's template tags (see Broadcast wording), then `Text.unescapeJagex` removes every other tag (`<img=N>`
+  icons, and tags other plugins add, like Chat Notifications' `<colHIGHLIGHT><u>name</u><colNORMAL>`), and anything
+  up to the first `|` is removed. It checks the always-included players first, then ORs the `filterX` methods; the
+  first match hides the message. Every filter, custom filters included, sees this text without tags. Only the
+  Leagues filter looks at the raw message, for `<img=22>`.
 - **Parsing:** `indexOf`/`substring`, not regex. Numbers are read with `readNumber`, which keeps only the digits
   (so `2,000,000` and `2.000.000` both work, in case Jagex ever switches to dots), ignoring "coins" and punctuation,
   and returns -1 instead of throwing. The `N x` quantity check in `readLoot` accepts both separators too. The rule
@@ -115,6 +118,15 @@ Filters depend on Jagex's exact wording, which changes occasionally (see git his
 
 RuneLite's screenshot plugin saves screenshots under `~/.runelite/screenshots/<player>/`, chat box included, so
 real clan broadcasts can be read from them. Tests use these real lines (with the date seen) wherever one exists.
+
+Since about 19 November 2026 the game sends some broadcasts (drops, XP milestones, pets, quests) as templates that
+the chat box fills in, so the plugin sees tags where screenshots show numbers and names:
+`Playername1 received a drop: <int_0=14><int_0:spacer> x Runite ore<int_0=142926> (<int_0:spacer> coins) from Zalcano.`
+`<int_0=N>` and `<str_quest_name_0=...>` set a value and show nothing, `<int_0:spacer>` (with thousands separators)
+or `<str_quest_name_0>` show it, and `<switch,int_p1,his,her,their>` shows the option the value picks. Values can
+be set again, so `fillInTemplateTags` fills them in from left to right. Read as plain text, every templated drop
+was worth 0 gp. RuneLite has no API for this yet. The lines below are what the chat box shows, after filling in.
+Screenshots can't show the templates; to see them, use `./gradlew run` and read the `Checking broadcast:` lines.
 
 - **Drops and raid loot:**
   - `Biceps Btw received a drop: Viggora's chainmace (u) (3,950,787 coins).`
